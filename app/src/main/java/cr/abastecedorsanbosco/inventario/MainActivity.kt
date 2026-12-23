@@ -38,7 +38,7 @@ data class Product(val id: Long = 0, val barcode: String, val name: String, val 
 
 class InventoryDb(context: android.content.Context) : SQLiteOpenHelper(context, "san_bosco.db", null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, barcode TEXT UNIQUE, name TEXT NOT NULL, brand TEXT, quantity INTEGER NOT NULL, price REAL NOT NULL)")
+        db.execSQL("CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, barcode TEXT, name TEXT NOT NULL, brand TEXT, quantity INTEGER NOT NULL, price REAL NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
     fun all(): List<Product> {

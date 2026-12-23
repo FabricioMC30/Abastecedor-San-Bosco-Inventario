@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -79,18 +80,28 @@ private fun InventoryScreen(db: InventoryDb) {
     var editing by remember { mutableStateOf<Product?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
-            val arr=JSONArray()
+            val arr = JSONArray()
             products.forEach { p -> arr.put(JSONObject().put("barcode",p.barcode).put("name",p.name).put("brand",p.brand).put("quantity",p.quantity).put("price",p.price)) }
-            // Export is written by the activity content resolver through the captured callback below.
-        }.onFailure { message = "No se pudo preparar el respaldo" }
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(arr.toString(2)) }
+                ?: error("No se pudo escribir el archivo")
+            message = "Respaldo exportado correctamente."
+        }.onFailure { message = "Error al exportar: ${it.localizedMessage}" }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
-            val text = uri.let { context -> /* content is read by Android resolver */ "" }
-            message = "Archivo seleccionado; la importación estará disponible en la próxima actualización."
-        }.onFailure { message = "No se pudo abrir el archivo" }
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("No se pudo leer el archivo")
+            val arr = JSONArray(raw)
+            val restored = (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Product(barcode=o.optString("barcode"),name=o.getString("name"),brand=o.optString("brand"),quantity=o.optInt("quantity"),price=o.optDouble("price"))
+            }
+            db.replace(restored)
+            products = db.all()
+            message = "Se importaron ${restored.size} productos correctamente."
+        }.onFailure { message = "Archivo inválido o incompatible: ${it.localizedMessage}" }
     }
     val filtered = products.filter { it.name.contains(query,true) || it.brand.contains(query,true) || it.barcode.contains(query) }
     Column(Modifier.fillMaxSize().background(Cream).padding(18.dp)) {
@@ -113,8 +124,8 @@ private fun InventoryScreen(db: InventoryDb) {
         Button(onClick={editing=null;showForm=true}, Modifier.fillMaxWidth().height(50.dp), shape=RoundedCornerShape(15.dp), colors=ButtonDefaults.buttonColors(containerColor=Coffee)) { Text("+  Agregar producto", fontWeight=FontWeight.Bold) }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={message="Respaldo JSON: función de exportación en preparación"}, Modifier.weight(1f), colors=ButtonDefaults.outlinedButtonColors(contentColor=Coffee)) { Text("Exportar") }
-            OutlinedButton(onClick={message="Importación JSON: función en preparación"}, Modifier.weight(1f), colors=ButtonDefaults.outlinedButtonColors(contentColor=Coffee)) { Text("Importar") }
+            OutlinedButton(onClick={export.launch("inventario-san-bosco.json")}, Modifier.weight(1f), colors=ButtonDefaults.outlinedButtonColors(contentColor=Coffee)) { Text("Exportar") }
+            OutlinedButton(onClick={import.launch(arrayOf("application/json","text/json"))}, Modifier.weight(1f), colors=ButtonDefaults.outlinedButtonColors(contentColor=Coffee)) { Text("Importar") }
         }
         if (message.isNotBlank()) { Text(message, color=Muted, style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(vertical=6.dp)) }
         Spacer(Modifier.height(8.dp))
